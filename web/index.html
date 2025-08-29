@@ -1,0 +1,81 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Smart Content Moderator & Sentiment Analyzer</title>
+    <link rel="stylesheet" href="https://unpkg.com/mvp.css">
+    <style>
+      .entity { display: inline-block; padding: 2px 6px; margin: 2px; border-radius: 6px; border: 1px solid #ddd; }
+      .badge { padding: 2px 6px; border-radius: 6px; border: 1px solid #ccc; margin-right: 6px; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+      @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+      code { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Smart Content Moderator & Sentiment Analyzer</h1>
+      <p>FastAPI + Transformers • Live demo UI</p>
+    </header>
+    <main>
+      <section>
+        <label for="apiUrl">API URL</label>
+        <input id="apiUrl" value="" placeholder="http://localhost:8000" />
+        <label for="apiKey">Bearer Token (JWT)</label>
+        <input id="apiKey" value="" placeholder="optional" />
+        <label for="text">Text</label>
+        <textarea id="text" rows="6">I hate you John! Meet me at OpenAI HQ in San Francisco, or else.</textarea>
+        <button id="analyzeBtn">Analyze</button>
+      </section>
+
+      <section class="grid">
+        <article>
+          <h3>Results</h3>
+          <div id="results"></div>
+        </article>
+        <article>
+          <h3>Raw JSON</h3>
+          <pre><code id="raw"></code></pre>
+        </article>
+      </section>
+    </main>
+    <script>
+      const el = (id) => document.getElementById(id);
+      async function analyze() {
+        const apiUrl = el('apiUrl').value || 'http://localhost:8000';
+        const apiKey = el('apiKey').value;
+        const text = el('text').value;
+        const headers = {'Content-Type': 'application/json'};
+        if (apiKey) headers['Authorization'] = 'Bearer ' + apiKey;
+        const r = await fetch(apiUrl + '/analyze', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({text})
+        });
+        const data = await r.json();
+        el('raw').textContent = JSON.stringify(data, null, 2);
+
+        const res = [];
+        res.push(`<p><span class="badge">Sentiment</span> <strong>${data.sentiment.label}</strong>` +
+                 ` — pos: ${data.sentiment.scores.positive.toFixed(3)}, ` +
+                 `neu: ${data.sentiment.scores.neutral.toFixed(3)}, ` +
+                 `neg: ${data.sentiment.scores.negative.toFixed(3)}</p>`);
+
+        const flags = data.moderation.flags || {};
+        const flagBadges = Object.keys(flags).map(k => {
+          const v = flags[k];
+          return `<span class="badge">${k}: <strong>${v}</strong></span>`
+        }).join(' ');
+        res.push(`<p><span class="badge">Moderation Flags</span> ${flagBadges}</p>`);
+
+        const ents = data.entities.map(e => `<span class="entity">${e.text} <small>(${e.type})</small></span>`).join(' ');
+        res.push(`<p><span class="badge">Entities</span> ${ents}</p>`);
+
+        res.push(`<p><small>RID=${data.meta.request_id} • latency=${data.meta.latency_ms} ms ${data.meta.cache ? '• cache='+data.meta.cache : ''}</small></p>`);
+        el('results').innerHTML = res.join('');
+      }
+      el('analyzeBtn').addEventListener('click', analyze);
+    </script>
+  </body>
+</html>
